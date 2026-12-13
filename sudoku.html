@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>b1tb0x · sudoku</title>
+  <style>
+    :root {
+      --bg: #000;
+      --fg: #fff;
+      --dim: #808080;
+      --accent: #f00;
+      --given: #bbb;
+      --sel: #1a1a1a;
+      --peer: #0d0d0d;
+      --same: #241414;
+      --line: #808080;
+      --thin: #333;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 1rem;
+      gap: 1rem;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    a { color: var(--fg); }
+    header {
+      display: flex;
+      align-items: baseline;
+      gap: 1rem;
+      font-size: 1.4rem;
+    }
+    header .n { color: var(--accent); }
+    header a { text-decoration: none; }
+    .controls, .status {
+      display: flex;
+      gap: 0.6rem;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      font-size: 0.9rem;
+    }
+    select, button {
+      background: #000;
+      color: var(--fg);
+      border: 1px solid var(--dim);
+      font-family: inherit;
+      font-size: 0.9rem;
+      padding: 0.35em 0.7em;
+      cursor: pointer;
+    }
+    select:hover, button:hover { border-color: var(--fg); }
+    button.active { border-color: var(--accent); color: var(--accent); }
+    .status .t { color: var(--dim); }
+    #msg { color: var(--accent); min-height: 1.2em; }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      width: min(92vw, 92vh, 520px);
+      aspect-ratio: 1 / 1;
+      border: 2px solid var(--line);
+    }
+    .cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--thin);
+      font-size: clamp(1rem, 6vw, 2rem);
+      cursor: pointer;
+      background: var(--bg);
+    }
+    /* thick 3x3 separators */
+    .cell:nth-child(3n) { border-right: 2px solid var(--line); }
+    .cell:nth-child(9n) { border-right: 1px solid var(--thin); }
+    .r3 { border-bottom: 2px solid var(--line); }
+    .cell.given { color: var(--given); }
+    .cell.user { color: var(--fg); }
+    .cell.sel { background: var(--sel); box-shadow: inset 0 0 0 2px var(--accent); }
+    .cell.peer { background: var(--peer); }
+    .cell.same { background: var(--same); }
+    .cell.conflict { color: var(--accent); }
+    .notes {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      font-size: clamp(0.4rem, 1.8vw, 0.62rem);
+      color: var(--dim);
+      pointer-events: none;
+    }
+    .notes span { display: flex; align-items: center; justify-content: center; }
+
+    #pad {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.4rem;
+      width: min(92vw, 520px);
+    }
+    #pad button { padding: 0.7em 0; font-size: 1.1rem; }
+    footer { color: var(--dim); font-size: 0.75rem; text-align: center; }
+    footer a { color: var(--dim); }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="index.html"><span>b</span><span class="n">1</span><span>tb</span><span class="n">0</span><span>x</span></a>
+    <span class="t" style="color:var(--dim);font-size:1rem">sudoku</span>
+  </header>
+
+  <div class="controls">
+    <select id="difficulty" title="Difficulty">
+      <option value="40">easy</option>
+      <option value="32" selected>medium</option>
+      <option value="27">hard</option>
+      <option value="23">expert</option>
+    </select>
+    <button id="new">new game</button>
+    <button id="notesBtn" title="Toggle pencil marks (N)">notes</button>
+    <button id="erase" title="Erase (0 / Backspace)">erase</button>
+    <button id="check" title="Toggle mistake highlighting">mistakes: on</button>
+  </div>
+
+  <div id="board" aria-label="Sudoku board"></div>
+
+  <div id="pad"></div>
+
+  <div class="status">
+    <span class="t">time</span> <span id="timer">0:00</span>
+    <span class="t">· empty</span> <span id="remaining">—</span>
+  </div>
+  <div id="msg"></div>
+
+  <footer>
+    click a cell · 1–9 to place · N notes · arrows move · 0/⌫ erase<br>
+    open source · no tracking · <a href="index.html">b1tb0x.com</a>
+  </footer>
+
+<script>
+"use strict";
+(function () {
+  const N = 9, BOX = 3;
+  const boardEl = document.getElementById("board");
+  const padEl = document.getElementById("pad");
+  const msgEl = document.getElementById("msg");
+  const timerEl = document.getElementById("timer");
+  const remainingEl = document.getElementById("remaining");
+  const diffEl = document.getElementById("difficulty");
+  const notesBtn = document.getElementById("notesBtn");
+  const checkBtn = document.getElementById("check");
+
+  let solution = [];     // full solved grid (81)
+  let puzzle = [];        // starting givens (0 = blank)
+  let cur = [];           // current state (0 = blank)
+  let notes = [];         // array of Sets, pencil marks
+  let fixed = [];         // boolean givens
+  let sel = -1;           // selected index
+  let notesMode = false;
+  let showMistakes = true;
+  let startTime = null, timerId = null, solved = false;
+
+  // ---------- helpers ----------
+  const rc = i => [Math.floor(i / N), i % N];
+  function peersOf(i) {
+    const [r, c] = rc(i), set = new Set();
+    for (let k = 0; k < N; k++) { set.add(r * N + k); set.add(k * N + c); }
+    const br = Math.floor(r / BOX) * BOX, bc = Math.floor(c / BOX) * BOX;
+    for (let dr = 0; dr < BOX; dr++)
+      for (let dc = 0; dc < BOX; dc++) set.add((br + dr) * N + (bc + dc));
+    set.delete(i);
+    return set;
+  }
+  function valid(grid, i, v) {
+    const [r, c] = rc(i);
+    for (let k = 0; k < N; k++) {
+      if (grid[r * N + k] === v) return false;
+      if (grid[k * N + c] === v) return false;
+    }
+    const br = Math.floor(r / BOX) * BOX, bc = Math.floor(c / BOX) * BOX;
+    for (let dr = 0; dr < BOX; dr++)
+      for (let dc = 0; dc < BOX; dc++)
+        if (grid[(br + dr) * N + (bc + dc)] === v) return false;
+    return true;
+  }
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // ---------- generator / solver ----------
+  function fillGrid(grid) {
+    const i = grid.indexOf(0);
+    if (i === -1) return true;
+    for (const v of shuffle([1,2,3,4,5,6,7,8,9])) {
+      if (valid(grid, i, v)) {
+        grid[i] = v;
+        if (fillGrid(grid)) return true;
+        grid[i] = 0;
+      }
+    }
+    return false;
+  }
+  // count solutions, stop at 2 (uniqueness test)
+  function countSolutions(grid, limit) {
+    const i = grid.indexOf(0);
+    if (i === -1) return 1;
+    let count = 0;
+    for (let v = 1; v <= 9; v++) {
+      if (valid(grid, i, v)) {
+        grid[i] = v;
+        count += countSolutions(grid, limit);
+        grid[i] = 0;
+        if (count >= limit) return count;
+      }
+    }
+    return count;
+  }
+  function generate(targetClues) {
+    solution = new Array(81).fill(0);
+    fillGrid(solution);
+    const work = solution.slice();
+    const order = shuffle([...Array(81).keys()]);
+    let clues = 81;
+    for (const idx of order) {
+      if (clues <= targetClues) break;
+      const backup = work[idx];
+      if (backup === 0) continue;
+      work[idx] = 0;
+      const test = work.slice();
+      if (countSolutions(test, 2) !== 1) {
+        work[idx] = backup; // removal broke uniqueness, keep it
+      } else {
+        clues--;
+      }
+    }
+    puzzle = work.slice();
+  }
+
+  // ---------- state ----------
+  function newGame() {
+    const target = parseInt(diffEl.value, 10);
+    msgEl.textContent = "generating…";
+    // defer so the message paints before the (brief) synchronous work
+    setTimeout(() => {
+      generate(target);
+      cur = puzzle.slice();
+      fixed = puzzle.map(v => v !== 0);
+      notes = Array.from({ length: 81 }, () => new Set());
+      sel = -1; solved = false;
+      startTimer();
+      msgEl.textContent = "";
+      render();
+    }, 10);
+  }
+
+  // ---------- timer ----------
+  function startTimer() {
+    startTime = Date.now();
+    clearInterval(timerId);
+    timerId = setInterval(tick, 1000);
+    tick();
+  }
+  function tick() {
+    const s = Math.floor((Date.now() - startTime) / 1000);
+    timerEl.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  // ---------- rendering ----------
+  function conflicts() {
+    const bad = new Set();
+    for (let i = 0; i < 81; i++) {
+      if (cur[i] === 0) continue;
+      for (const p of peersOf(i)) if (cur[p] === cur[i]) { bad.add(i); bad.add(p); }
+    }
+    return bad;
+  }
+  function render() {
+    const bad = showMistakes ? conflicts() : new Set();
+    const selVal = sel >= 0 ? cur[sel] : 0;
+    const selPeers = sel >= 0 ? peersOf(sel) : new Set();
+    boardEl.innerHTML = "";
+    let empty = 0;
+    for (let i = 0; i < 81; i++) {
+      const [r] = rc(i);
+      const d = document.createElement("div");
+      d.className = "cell" + ((r % 3 === 2 && r !== 8) ? " r3" : "");
+      if (fixed[i]) d.classList.add("given"); else if (cur[i]) d.classList.add("user");
+      if (i === sel) d.classList.add("sel");
+      else if (selPeers.has(i)) d.classList.add("peer");
+      if (selVal && cur[i] === selVal) d.classList.add("same");
+      if (bad.has(i)) d.classList.add("conflict");
+      if (cur[i]) {
+        d.textContent = cur[i];
+      } else {
+        empty++;
+        if (notes[i].size) {
+          const n = document.createElement("div");
+          n.className = "notes";
+          for (let v = 1; v <= 9; v++) {
+            const s = document.createElement("span");
+            s.textContent = notes[i].has(v) ? v : "";
+            n.appendChild(s);
+          }
+          d.appendChild(n);
+        }
+      }
+      d.addEventListener("click", () => { sel = i; render(); });
+      boardEl.appendChild(d);
+    }
+    remainingEl.textContent = empty;
+    if (empty === 0 && bad.size === 0 && !solved) win();
+  }
+  function win() {
+    solved = true;
+    clearInterval(timerId);
+    msgEl.textContent = "solved · " + timerEl.textContent + " — nice.";
+  }
+
+  // ---------- input ----------
+  function place(v) {
+    if (sel < 0 || fixed[sel] || solved) return;
+    if (notesMode && v !== 0) {
+      if (cur[sel]) return;
+      notes[sel].has(v) ? notes[sel].delete(v) : notes[sel].add(v);
+    } else {
+      cur[sel] = (cur[sel] === v) ? 0 : v;
+      if (v !== 0) {
+        notes[sel].clear();
+        // tidy peers' notes
+        for (const p of peersOf(sel)) notes[p].delete(v);
+      }
+    }
+    render();
+  }
+  function move(dr, dc) {
+    if (sel < 0) { sel = 0; render(); return; }
+    let [r, c] = rc(sel);
+    r = (r + dr + N) % N; c = (c + dc + N) % N;
+    sel = r * N + c; render();
+  }
+  document.addEventListener("keydown", e => {
+    if (e.key >= "1" && e.key <= "9") { place(+e.key); e.preventDefault(); }
+    else if (e.key === "0" || e.key === "Backspace" || e.key === "Delete") { place(0); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { move(-1, 0); e.preventDefault(); }
+    else if (e.key === "ArrowDown") { move(1, 0); e.preventDefault(); }
+    else if (e.key === "ArrowLeft") { move(0, -1); e.preventDefault(); }
+    else if (e.key === "ArrowRight") { move(0, 1); e.preventDefault(); }
+    else if (e.key.toLowerCase() === "n") toggleNotes();
+  });
+
+  // ---------- number pad ----------
+  for (let v = 1; v <= 9; v++) {
+    const b = document.createElement("button");
+    b.textContent = v;
+    b.addEventListener("click", () => place(v));
+    padEl.appendChild(b);
+  }
+  (function () {
+    const b = document.createElement("button");
+    b.textContent = "⌫";
+    b.addEventListener("click", () => place(0));
+    padEl.appendChild(b);
+  })();
+
+  function toggleNotes() {
+    notesMode = !notesMode;
+    notesBtn.classList.toggle("active", notesMode);
+  }
+
+  // ---------- wiring ----------
+  document.getElementById("new").addEventListener("click", newGame);
+  document.getElementById("erase").addEventListener("click", () => place(0));
+  notesBtn.addEventListener("click", toggleNotes);
+  checkBtn.addEventListener("click", () => {
+    showMistakes = !showMistakes;
+    checkBtn.textContent = "mistakes: " + (showMistakes ? "on" : "off");
+    render();
+  });
+  diffEl.addEventListener("change", newGame);
+
+  newGame();
+})();
+</script>
+</body>
+</html>

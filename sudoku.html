@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>b1tb0x · sudoku</title>
   <style>
     :root {
@@ -20,57 +20,66 @@
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
-      min-height: 100%;
+      height: 100%;
       background: var(--bg);
       color: var(--fg);
       font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace;
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
     body {
       display: flex;
       flex-direction: column;
-      align-items: center;
-      padding: 1rem;
-      gap: 1rem;
-      -webkit-user-select: none;
-      user-select: none;
+      padding: 2vmin;
+      gap: 1.5vmin;
     }
     a { color: var(--fg); }
+
     header {
+      flex: 0 0 auto;
       display: flex;
-      align-items: baseline;
-      gap: 1rem;
-      font-size: 1.4rem;
-    }
-    header .n { color: var(--accent); }
-    header a { text-decoration: none; }
-    .controls, .status {
-      display: flex;
-      gap: 0.6rem;
       align-items: center;
+      gap: 2vmin;
       flex-wrap: wrap;
-      justify-content: center;
-      font-size: 0.9rem;
+      font-size: clamp(0.9rem, 2.4vmin, 1.4rem);
     }
-    select, button {
+    header .brand { text-decoration: none; letter-spacing: 0.05em; }
+    header .brand .n { color: var(--accent); }
+    header .sub { color: var(--dim); }
+    header .spacer { flex: 1 1 auto; }
+    select, .btn {
       background: #000;
       color: var(--fg);
       border: 1px solid var(--dim);
       font-family: inherit;
-      font-size: 0.9rem;
-      padding: 0.35em 0.7em;
+      font-size: clamp(0.8rem, 2vmin, 1.2rem);
+      padding: 0.4em 0.8em;
       cursor: pointer;
     }
-    select:hover, button:hover { border-color: var(--fg); }
-    button.active { border-color: var(--accent); color: var(--accent); }
-    .status .t { color: var(--dim); }
-    #msg { color: var(--accent); min-height: 1.2em; }
+    select:hover, .btn:hover { border-color: var(--fg); }
+    .btn.active { border-color: var(--accent); color: var(--accent); }
+    .status { color: var(--dim); font-variant-numeric: tabular-nums; }
+    .status b { color: var(--fg); font-weight: 400; }
+    #msg { color: var(--accent); }
+
+    /* main play area: board left, pad right */
+    main {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3vmin;
+    }
 
     #board {
+      height: min(100%, 62vw);
+      aspect-ratio: 1 / 1;
       display: grid;
       grid-template-columns: repeat(9, 1fr);
-      width: min(92vw, 92vh, 520px);
-      aspect-ratio: 1 / 1;
-      border: 2px solid var(--line);
+      border: 0.4vmin solid var(--line);
     }
     .cell {
       position: relative;
@@ -78,19 +87,21 @@
       align-items: center;
       justify-content: center;
       border: 1px solid var(--thin);
-      font-size: clamp(1rem, 6vw, 2rem);
+      font-size: clamp(1rem, 6.2vmin, 6rem);
+      line-height: 1;
       cursor: pointer;
       background: var(--bg);
     }
-    /* thick 3x3 separators */
-    .cell:nth-child(3n) { border-right: 2px solid var(--line); }
+    .cell:nth-child(3n) { border-right: 0.35vmin solid var(--line); }
     .cell:nth-child(9n) { border-right: 1px solid var(--thin); }
-    .r3 { border-bottom: 2px solid var(--line); }
+    .r3 { border-bottom: 0.35vmin solid var(--line); }
     .cell.given { color: var(--given); }
     .cell.user { color: var(--fg); }
-    .cell.sel { background: var(--sel); box-shadow: inset 0 0 0 2px var(--accent); }
     .cell.peer { background: var(--peer); }
     .cell.same { background: var(--same); }
+    .cell.sel { background: var(--sel); box-shadow: inset 0 0 0 0.35vmin var(--accent); }
+    .cell.pending { background: var(--same); box-shadow: inset 0 0 0 0.6vmin var(--accent); animation: pulse 0.7s ease-in-out infinite alternate; }
+    @keyframes pulse { from { box-shadow: inset 0 0 0 0.3vmin var(--accent); } to { box-shadow: inset 0 0 0 0.7vmin var(--accent); } }
     .cell.conflict { color: var(--accent); }
     .notes {
       position: absolute;
@@ -98,55 +109,83 @@
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       grid-template-rows: repeat(3, 1fr);
-      font-size: clamp(0.4rem, 1.8vw, 0.62rem);
+      font-size: clamp(0.4rem, 1.9vmin, 1.6rem);
       color: var(--dim);
       pointer-events: none;
     }
     .notes span { display: flex; align-items: center; justify-content: center; }
 
+    /* number pad */
     #pad {
+      height: min(100%, 42vw);
+      aspect-ratio: 3 / 4;
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 0.4rem;
-      width: min(92vw, 520px);
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(4, 1fr);
+      gap: 1.2vmin;
     }
-    #pad button { padding: 0.7em 0; font-size: 1.1rem; }
-    footer { color: var(--dim); font-size: 0.75rem; text-align: center; }
+    .pad {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      border: 0.3vmin solid var(--dim);
+      color: var(--fg);
+      font-size: clamp(1.4rem, 7vmin, 7rem);
+      line-height: 1;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .pad:hover { border-color: var(--fg); }
+    .pad.armed { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 0.3vmin var(--accent); }
+    .pad.spent { color: var(--thin); border-color: var(--thin); cursor: default; }
+    .pad .left {
+      position: absolute;
+      bottom: 0.4vmin;
+      right: 0.6vmin;
+      font-size: clamp(0.5rem, 1.8vmin, 1.4rem);
+      color: var(--dim);
+      font-variant-numeric: tabular-nums;
+    }
+    .pad.wide { font-size: clamp(0.9rem, 3.2vmin, 2.6rem); letter-spacing: 0.05em; }
+
+    footer { flex: 0 0 auto; color: var(--dim); font-size: clamp(0.65rem, 1.6vmin, 0.95rem); text-align: center; }
     footer a { color: var(--dim); }
+
+    /* portrait / narrow fallback: stack pad under board */
+    @media (max-aspect-ratio: 1/1) {
+      main { flex-direction: column; gap: 2vmin; }
+      #board { height: auto; width: min(100%, 92vh); }
+      #pad { height: auto; width: min(100%, 60vh); aspect-ratio: 3 / 2; }
+    }
   </style>
 </head>
 <body>
   <header>
-    <a href="index.html"><span>b</span><span class="n">1</span><span>tb</span><span class="n">0</span><span>x</span></a>
-    <span class="t" style="color:var(--dim);font-size:1rem">sudoku</span>
-  </header>
-
-  <div class="controls">
+    <a class="brand" href="index.html">b<span class="n">1</span>tb<span class="n">0</span>x</a>
+    <span class="sub">sudoku</span>
     <select id="difficulty" title="Difficulty">
       <option value="40">easy</option>
       <option value="32" selected>medium</option>
       <option value="27">hard</option>
       <option value="23">expert</option>
     </select>
-    <button id="new">new game</button>
-    <button id="notesBtn" title="Toggle pencil marks (N)">notes</button>
-    <button id="erase" title="Erase (0 / Backspace)">erase</button>
-    <button id="check" title="Toggle mistake highlighting">mistakes: on</button>
-  </div>
+    <button class="btn" id="new">new game</button>
+    <button class="btn" id="check" title="Toggle mistake highlighting">mistakes: on</button>
+    <span class="spacer"></span>
+    <span class="status">time <b id="timer">0:00</b> · empty <b id="remaining">—</b></span>
+    <span id="msg"></span>
+  </header>
 
-  <div id="board" aria-label="Sudoku board"></div>
-
-  <div id="pad"></div>
-
-  <div class="status">
-    <span class="t">time</span> <span id="timer">0:00</span>
-    <span class="t">· empty</span> <span id="remaining">—</span>
-  </div>
-  <div id="msg"></div>
+  <main>
+    <div id="board" aria-label="Sudoku board"></div>
+    <div id="pad" aria-label="Number pad"></div>
+  </main>
 
   <footer>
-    click a cell · 1–9 to place · N notes · arrows move · 0/⌫ erase<br>
-    open source · no tracking · <a href="index.html">b1tb0x.com</a>
+    tap a number to arm it, then tap cells to fill · changing a filled cell needs a 2nd tap to confirm · NOTES / ERASE · keyboard also works
+    &nbsp;·&nbsp; <a href="index.html">b1tb0x.com</a>
   </footer>
 
 <script>
@@ -159,20 +198,16 @@
   const timerEl = document.getElementById("timer");
   const remainingEl = document.getElementById("remaining");
   const diffEl = document.getElementById("difficulty");
-  const notesBtn = document.getElementById("notesBtn");
   const checkBtn = document.getElementById("check");
 
-  let solution = [];     // full solved grid (81)
-  let puzzle = [];        // starting givens (0 = blank)
-  let cur = [];           // current state (0 = blank)
-  let notes = [];         // array of Sets, pencil marks
-  let fixed = [];         // boolean givens
-  let sel = -1;           // selected index
+  let solution = [], puzzle = [], cur = [], notes = [], fixed = [];
+  let sel = -1;
+  let pendingCell = -1;        // a filled cell awaiting a 2nd tap to confirm change
+  let armed = null;            // 1-9, "erase", "notes:<n>" handled via notesMode+armed digit
   let notesMode = false;
   let showMistakes = true;
   let startTime = null, timerId = null, solved = false;
 
-  // ---------- helpers ----------
   const rc = i => [Math.floor(i / N), i % N];
   function peersOf(i) {
     const [r, c] = rc(i), set = new Set();
@@ -202,8 +237,6 @@
     }
     return a;
   }
-
-  // ---------- generator / solver ----------
   function fillGrid(grid) {
     const i = grid.indexOf(0);
     if (i === -1) return true;
@@ -216,7 +249,6 @@
     }
     return false;
   }
-  // count solutions, stop at 2 (uniqueness test)
   function countSolutions(grid, limit) {
     const i = grid.indexOf(0);
     if (i === -1) return 1;
@@ -242,34 +274,28 @@
       const backup = work[idx];
       if (backup === 0) continue;
       work[idx] = 0;
-      const test = work.slice();
-      if (countSolutions(test, 2) !== 1) {
-        work[idx] = backup; // removal broke uniqueness, keep it
-      } else {
-        clues--;
-      }
+      if (countSolutions(work.slice(), 2) !== 1) work[idx] = backup;
+      else clues--;
     }
     puzzle = work.slice();
   }
 
-  // ---------- state ----------
   function newGame() {
     const target = parseInt(diffEl.value, 10);
     msgEl.textContent = "generating…";
-    // defer so the message paints before the (brief) synchronous work
     setTimeout(() => {
       generate(target);
       cur = puzzle.slice();
       fixed = puzzle.map(v => v !== 0);
       notes = Array.from({ length: 81 }, () => new Set());
-      sel = -1; solved = false;
+      sel = -1; solved = false; armed = null; notesMode = false; clearPending();
       startTimer();
       msgEl.textContent = "";
+      buildPad();
       render();
     }, 10);
   }
 
-  // ---------- timer ----------
   function startTimer() {
     startTime = Date.now();
     clearInterval(timerId);
@@ -281,7 +307,6 @@
     timerEl.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   }
 
-  // ---------- rendering ----------
   function conflicts() {
     const bad = new Set();
     for (let i = 0; i < 81; i++) {
@@ -290,9 +315,72 @@
     }
     return bad;
   }
+  function countPlaced(v) { let n = 0; for (let i = 0; i < 81; i++) if (cur[i] === v) n++; return n; }
+
+  // ---------- number pad ----------
+  const padButtons = {};
+  function buildPad() {
+    padEl.innerHTML = "";
+    padButtons.nums = {};
+    for (let v = 1; v <= 9; v++) {
+      const b = document.createElement("button");
+      b.className = "pad";
+      b.innerHTML = v + '<span class="left"></span>';
+      b.addEventListener("click", () => armNumber(v));
+      padEl.appendChild(b);
+      padButtons.nums[v] = b;
+    }
+    const notesB = document.createElement("button");
+    notesB.className = "pad wide";
+    notesB.textContent = "NOTES";
+    notesB.addEventListener("click", toggleNotes);
+    padEl.appendChild(notesB);
+    padButtons.notes = notesB;
+
+    const eraseB = document.createElement("button");
+    eraseB.className = "pad wide";
+    eraseB.textContent = "ERASE";
+    eraseB.addEventListener("click", () => { armed = (armed === "erase") ? null : "erase"; clearPending(); updatePad(); render(); });
+    padEl.appendChild(eraseB);
+    padButtons.erase = eraseB;
+
+    const newB = document.createElement("button");
+    newB.className = "pad wide";
+    newB.textContent = "NEW";
+    newB.addEventListener("click", newGame);
+    padEl.appendChild(newB);
+  }
+  function updatePad() {
+    for (let v = 1; v <= 9; v++) {
+      const b = padButtons.nums[v];
+      const left = 9 - countPlaced(v);
+      b.querySelector(".left").textContent = left > 0 ? left : "✓";
+      b.classList.toggle("spent", left <= 0);
+      b.classList.toggle("armed", armed === v);
+    }
+    padButtons.notes.classList.toggle("active", notesMode);
+    padButtons.erase.classList.toggle("armed", armed === "erase");
+  }
+  function armNumber(v) {
+    armed = (armed === v) ? null : v;
+    clearPending();
+    updatePad();
+    render();
+  }
+  function toggleNotes() {
+    notesMode = !notesMode;
+    clearPending();
+    updatePad();
+  }
+  function clearPending() {
+    pendingCell = -1;
+    if (msgEl.textContent && !solved) msgEl.textContent = "";
+  }
+
+  // ---------- board ----------
   function render() {
     const bad = showMistakes ? conflicts() : new Set();
-    const selVal = sel >= 0 ? cur[sel] : 0;
+    const hi = (sel >= 0 && cur[sel]) ? cur[sel] : (typeof armed === "number" ? armed : 0);
     const selPeers = sel >= 0 ? peersOf(sel) : new Set();
     boardEl.innerHTML = "";
     let empty = 0;
@@ -301,9 +389,10 @@
       const d = document.createElement("div");
       d.className = "cell" + ((r % 3 === 2 && r !== 8) ? " r3" : "");
       if (fixed[i]) d.classList.add("given"); else if (cur[i]) d.classList.add("user");
-      if (i === sel) d.classList.add("sel");
+      if (i === pendingCell) d.classList.add("pending");
+      else if (i === sel) d.classList.add("sel");
       else if (selPeers.has(i)) d.classList.add("peer");
-      if (selVal && cur[i] === selVal) d.classList.add("same");
+      if (hi && cur[i] === hi) d.classList.add("same");
       if (bad.has(i)) d.classList.add("conflict");
       if (cur[i]) {
         d.textContent = cur[i];
@@ -320,10 +409,11 @@
           d.appendChild(n);
         }
       }
-      d.addEventListener("click", () => { sel = i; render(); });
+      d.addEventListener("click", () => tapCell(i));
       boardEl.appendChild(d);
     }
     remainingEl.textContent = empty;
+    updatePad();
     if (empty === 0 && bad.size === 0 && !solved) win();
   }
   function win() {
@@ -332,31 +422,64 @@
     msgEl.textContent = "solved · " + timerEl.textContent + " — nice.";
   }
 
-  // ---------- input ----------
-  function place(v) {
-    if (sel < 0 || fixed[sel] || solved) return;
-    if (notesMode && v !== 0) {
-      if (cur[sel]) return;
-      notes[sel].has(v) ? notes[sel].delete(v) : notes[sel].add(v);
-    } else {
-      cur[sel] = (cur[sel] === v) ? 0 : v;
-      if (v !== 0) {
-        notes[sel].clear();
-        // tidy peers' notes
-        for (const p of peersOf(sel)) notes[p].delete(v);
-      }
+  function tapCell(i) {
+    sel = i;
+    if (solved || fixed[i]) { clearPending(); render(); return; }
+
+    // Notes only affect empty cells — no overwrite risk, apply immediately.
+    if (notesMode && typeof armed === "number") {
+      if (!cur[i]) (notes[i].has(armed) ? notes[i].delete(armed) : notes[i].add(armed));
+      clearPending(); render(); return;
     }
+
+    // Work out the intended new value for value-changing actions.
+    let newVal;
+    if (armed === "erase") newVal = 0;
+    else if (typeof armed === "number") newVal = (cur[i] === armed) ? 0 : armed;
+    else { clearPending(); render(); return; }   // nothing armed
+
+    if (newVal === cur[i]) { clearPending(); render(); return; }  // no actual change
+
+    // Changing a cell that ALREADY holds a number needs a confirming 2nd tap.
+    // Stays pending until confirmed or cancelled (tap elsewhere / arm another number) —
+    // no auto-timeout, so there's no rush to re-aim while moving.
+    if (cur[i] !== 0 && pendingCell !== i) {
+      pendingCell = i;
+      msgEl.textContent = newVal === 0
+        ? "tap again to erase " + cur[i]
+        : "tap again to replace " + cur[i] + " with " + newVal;
+      render();
+      return;
+    }
+
+    // Apply (empty cell = single tap, or confirmed 2nd tap on a filled cell).
+    cur[i] = newVal;
+    notes[i].clear();
+    if (newVal) for (const p of peersOf(i)) notes[p].delete(newVal);
+    clearPending();
     render();
   }
+
+  // ---------- keyboard (desktop bonus) ----------
   function move(dr, dc) {
     if (sel < 0) { sel = 0; render(); return; }
     let [r, c] = rc(sel);
     r = (r + dr + N) % N; c = (c + dc + N) % N;
     sel = r * N + c; render();
   }
+  function keyPlace(v) {
+    if (sel < 0 || fixed[sel] || solved) return;
+    if (notesMode && v !== 0) {
+      if (!cur[sel]) notes[sel].has(v) ? notes[sel].delete(v) : notes[sel].add(v);
+    } else {
+      cur[sel] = (cur[sel] === v) ? 0 : v;
+      if (v) { notes[sel].clear(); for (const p of peersOf(sel)) notes[p].delete(v); }
+    }
+    render();
+  }
   document.addEventListener("keydown", e => {
-    if (e.key >= "1" && e.key <= "9") { place(+e.key); e.preventDefault(); }
-    else if (e.key === "0" || e.key === "Backspace" || e.key === "Delete") { place(0); e.preventDefault(); }
+    if (e.key >= "1" && e.key <= "9") { armed = +e.key; keyPlace(+e.key); e.preventDefault(); }
+    else if (e.key === "0" || e.key === "Backspace" || e.key === "Delete") { keyPlace(0); e.preventDefault(); }
     else if (e.key === "ArrowUp") { move(-1, 0); e.preventDefault(); }
     else if (e.key === "ArrowDown") { move(1, 0); e.preventDefault(); }
     else if (e.key === "ArrowLeft") { move(0, -1); e.preventDefault(); }
@@ -364,29 +487,8 @@
     else if (e.key.toLowerCase() === "n") toggleNotes();
   });
 
-  // ---------- number pad ----------
-  for (let v = 1; v <= 9; v++) {
-    const b = document.createElement("button");
-    b.textContent = v;
-    b.addEventListener("click", () => place(v));
-    padEl.appendChild(b);
-  }
-  (function () {
-    const b = document.createElement("button");
-    b.textContent = "⌫";
-    b.addEventListener("click", () => place(0));
-    padEl.appendChild(b);
-  })();
-
-  function toggleNotes() {
-    notesMode = !notesMode;
-    notesBtn.classList.toggle("active", notesMode);
-  }
-
   // ---------- wiring ----------
   document.getElementById("new").addEventListener("click", newGame);
-  document.getElementById("erase").addEventListener("click", () => place(0));
-  notesBtn.addEventListener("click", toggleNotes);
   checkBtn.addEventListener("click", () => {
     showMistakes = !showMistakes;
     checkBtn.textContent = "mistakes: " + (showMistakes ? "on" : "off");

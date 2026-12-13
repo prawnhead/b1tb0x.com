@@ -380,7 +380,7 @@
   // ---------- board ----------
   function render() {
     const bad = showMistakes ? conflicts() : new Set();
-    const hi = (sel >= 0 && cur[sel]) ? cur[sel] : (typeof armed === "number" ? armed : 0);
+    const hi = (typeof armed === "number") ? armed : ((sel >= 0 && cur[sel]) ? cur[sel] : 0);
     const selPeers = sel >= 0 ? peersOf(sel) : new Set();
     boardEl.innerHTML = "";
     let empty = 0;

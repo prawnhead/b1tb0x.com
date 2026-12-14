@@ -154,6 +154,56 @@
     footer { flex: 0 0 auto; color: var(--dim); font-size: clamp(0.65rem, 1.6vmin, 0.95rem); text-align: center; }
     footer a { color: var(--dim); }
 
+    /* end-of-puzzle celebration */
+    .cell.flash { animation: cellflash 0.6s ease-out; }
+    @keyframes cellflash {
+      0%   { background: var(--accent); color: #000; }
+      100% { background: var(--bg); }
+    }
+    #celebrate {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1vmin;
+      background: rgba(0,0,0,0.72);
+      overflow: hidden;
+      cursor: pointer;
+      animation: fadein 0.4s ease-out both;
+    }
+    @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+    #celebrate .big {
+      font-size: clamp(2.4rem, 14vmin, 10rem);
+      letter-spacing: 0.12em;
+      color: var(--fg);
+      text-shadow: 0 0 2vmin var(--accent);
+      animation: pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+    }
+    #celebrate .big .n { color: var(--accent); }
+    @keyframes pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    #celebrate .time { font-size: clamp(1rem, 4vmin, 2.4rem); color: var(--accent); font-variant-numeric: tabular-nums; }
+    #celebrate .hint { margin-top: 2vmin; font-size: clamp(0.7rem, 2vmin, 1.1rem); color: var(--dim); }
+    .confetti {
+      position: fixed;
+      top: -4vmin;
+      width: 1.1vmin;
+      height: 1.1vmin;
+      z-index: 49;
+      will-change: transform, opacity;
+      animation: fall linear forwards;
+    }
+    @keyframes fall {
+      0%   { transform: translateY(-4vmin) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(104vh) rotate(720deg); opacity: 0.9; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .cell.flash, #celebrate, #celebrate .big, .confetti { animation-duration: 0.01ms; }
+      .confetti { display: none; }
+    }
+
     /* portrait / narrow fallback: stack pad under board */
     @media (max-aspect-ratio: 1/1) {
       main { flex-direction: column; gap: 2vmin; }
@@ -283,6 +333,7 @@
 
   function newGame() {
     const target = parseInt(diffEl.value, 10);
+    clearCelebration();
     msgEl.textContent = "generating…";
     setTimeout(() => {
       generate(target);
@@ -341,7 +392,7 @@
     const eraseB = document.createElement("button");
     eraseB.className = "pad wide";
     eraseB.textContent = "ERASE";
-    eraseB.addEventListener("click", () => { armed = (armed === "erase") ? null : "erase"; clearPending(); updatePad(); render(); });
+    eraseB.addEventListener("click", () => { armed = (armed === "erase") ? null : "erase"; sel = -1; clearPending(); updatePad(); render(); });
     padEl.appendChild(eraseB);
     padButtons.erase = eraseB;
 
@@ -364,6 +415,7 @@
   }
   function armNumber(v) {
     armed = (armed === v) ? null : v;
+    sel = -1;            // drop the cell selection so only the armed digit stays highlighted
     clearPending();
     updatePad();
     render();
@@ -421,6 +473,50 @@
     solved = true;
     clearInterval(timerId);
     msgEl.textContent = "solved · " + timerEl.textContent + " — nice.";
+    celebrate();
+  }
+  function clearCelebration() {
+    document.querySelectorAll(".confetti, #celebrate").forEach(el => el.remove());
+  }
+  function celebrate() {
+    clearCelebration();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // staggered sweep over the solved board
+    const cells = boardEl.children;
+    for (let i = 0; i < cells.length; i++) {
+      const [r, c] = rc(i);
+      setTimeout(() => cells[i] && cells[i].classList.add("flash"), reduce ? 0 : (r + c) * 45);
+    }
+
+    // confetti in the accent palette
+    if (!reduce) {
+      const colors = ["#f00", "#fff", "#808080"];
+      const sweep = (8 + 9) * 45;
+      for (let k = 0; k < 90; k++) {
+        const p = document.createElement("div");
+        p.className = "confetti";
+        p.style.left = Math.random() * 100 + "vw";
+        p.style.background = colors[k % colors.length];
+        const dur = 2.6 + Math.random() * 2.2;
+        p.style.animationDuration = dur + "s";
+        p.style.animationDelay = (sweep / 1000 + Math.random() * 0.8) + "s";
+        if (Math.random() < 0.5) p.style.borderRadius = "50%";
+        document.body.appendChild(p);
+        setTimeout(() => p.remove(), (dur + sweep / 1000 + 1.2) * 1000);
+      }
+    }
+
+    // overlay banner, dismissible
+    const over = document.createElement("div");
+    over.id = "celebrate";
+    over.innerHTML =
+      '<div class="big">S<span class="n">0</span>LV<span class="n">3</span>D</div>' +
+      '<div class="time">' + timerEl.textContent + '</div>' +
+      '<div class="hint">tap to dismiss</div>';
+    const dismiss = () => over.remove();
+    setTimeout(() => over.addEventListener("click", dismiss), reduce ? 0 : 400);
+    document.body.appendChild(over);
   }
 
   function tapCell(i) {

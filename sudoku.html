@@ -537,14 +537,13 @@
 
     if (newVal === cur[i]) { clearPending(); render(); return; }  // no actual change
 
-    // Changing a cell that ALREADY holds a number needs a confirming 2nd tap.
+    // Replacing a number that a cell ALREADY holds needs a confirming 2nd tap.
+    // Erase is exempt — it clears in a single tap.
     // Stays pending until confirmed or cancelled (tap elsewhere / arm another number) —
     // no auto-timeout, so there's no rush to re-aim while moving.
-    if (cur[i] !== 0 && pendingCell !== i) {
+    if (newVal !== 0 && cur[i] !== 0 && pendingCell !== i) {
       pendingCell = i;
-      msgEl.textContent = newVal === 0
-        ? "tap again to erase " + cur[i]
-        : "tap again to replace " + cur[i] + " with " + newVal;
+      msgEl.textContent = "tap again to replace " + cur[i] + " with " + newVal;
       render();
       return;
     }

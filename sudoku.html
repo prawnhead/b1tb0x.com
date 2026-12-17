@@ -258,6 +258,7 @@
   let notesMode = false;
   let showMistakes = true;
   let startTime = null, timerId = null, solved = false;
+  let history = [];            // undo stack of {cur, notes} snapshots
 
   const rc = i => [Math.floor(i / N), i % N];
   function peersOf(i) {
@@ -340,7 +341,7 @@
       cur = puzzle.slice();
       fixed = puzzle.map(v => v !== 0);
       notes = Array.from({ length: 81 }, () => new Set());
-      sel = -1; solved = false; armed = null; notesMode = false; clearPending();
+      sel = -1; solved = false; armed = null; notesMode = false; history = []; clearPending();
       startTimer();
       msgEl.textContent = "";
       buildPad();
@@ -396,11 +397,12 @@
     padEl.appendChild(eraseB);
     padButtons.erase = eraseB;
 
-    const newB = document.createElement("button");
-    newB.className = "pad wide";
-    newB.textContent = "NEW";
-    newB.addEventListener("click", newGame);
-    padEl.appendChild(newB);
+    const undoB = document.createElement("button");
+    undoB.className = "pad wide";
+    undoB.textContent = "UNDO";
+    undoB.addEventListener("click", undo);
+    padEl.appendChild(undoB);
+    padButtons.undo = undoB;
   }
   function updatePad() {
     for (let v = 1; v <= 9; v++) {
@@ -412,6 +414,21 @@
     }
     padButtons.notes.classList.toggle("armed", notesMode);
     padButtons.erase.classList.toggle("armed", armed === "erase");
+    if (padButtons.undo) padButtons.undo.classList.toggle("spent", history.length === 0);
+  }
+  function snapshot() {
+    history.push({ cur: cur.slice(), notes: notes.map(s => new Set(s)) });
+    if (history.length > 300) history.shift();
+  }
+  function undo() {
+    if (!history.length) { msgEl.textContent = "nothing to undo"; return; }
+    const prev = history.pop();
+    cur = prev.cur;
+    notes = prev.notes;
+    pendingCell = -1;
+    solved = false;
+    render();
+    msgEl.textContent = "";
   }
   function armNumber(v) {
     armed = (armed === v) ? null : v;
@@ -525,7 +542,7 @@
 
     // Notes only affect empty cells — no overwrite risk, apply immediately.
     if (notesMode && typeof armed === "number") {
-      if (!cur[i]) (notes[i].has(armed) ? notes[i].delete(armed) : notes[i].add(armed));
+      if (!cur[i]) { snapshot(); (notes[i].has(armed) ? notes[i].delete(armed) : notes[i].add(armed)); }
       clearPending(); render(); return;
     }
 
@@ -549,6 +566,7 @@
     }
 
     // Apply (empty cell = single tap, or confirmed 2nd tap on a filled cell).
+    snapshot();
     cur[i] = newVal;
     notes[i].clear();
     if (newVal) for (const p of peersOf(i)) notes[p].delete(newVal);
@@ -566,9 +584,12 @@
   function keyPlace(v) {
     if (sel < 0 || fixed[sel] || solved) return;
     if (notesMode && v !== 0) {
-      if (!cur[sel]) notes[sel].has(v) ? notes[sel].delete(v) : notes[sel].add(v);
+      if (!cur[sel]) { snapshot(); notes[sel].has(v) ? notes[sel].delete(v) : notes[sel].add(v); }
     } else {
-      cur[sel] = (cur[sel] === v) ? 0 : v;
+      const nv = (cur[sel] === v) ? 0 : v;
+      if (nv === cur[sel]) return;   // no change (e.g. backspace on empty)
+      snapshot();
+      cur[sel] = nv;
       if (v) { notes[sel].clear(); for (const p of peersOf(sel)) notes[p].delete(v); }
     }
     render();
@@ -580,6 +601,8 @@
     else if (e.key === "ArrowDown") { move(1, 0); e.preventDefault(); }
     else if (e.key === "ArrowLeft") { move(0, -1); e.preventDefault(); }
     else if (e.key === "ArrowRight") { move(0, 1); e.preventDefault(); }
+    else if ((e.key === "z" || e.key === "Z") && (e.metaKey || e.ctrlKey)) { undo(); e.preventDefault(); }
+    else if (e.key.toLowerCase() === "u") { undo(); e.preventDefault(); }
     else if (e.key.toLowerCase() === "n") toggleNotes();
   });
 

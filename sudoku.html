@@ -243,6 +243,7 @@
 "use strict";
 (function () {
   const N = 9, BOX = 3;
+  const STORE_KEY = "b1tb0x.sudoku.v1";
   const boardEl = document.getElementById("board");
   const padEl = document.getElementById("pad");
   const msgEl = document.getElementById("msg");
@@ -258,6 +259,7 @@
   let notesMode = false;
   let showMistakes = true;
   let startTime = null, timerId = null, solved = false;
+  let solvedElapsed = null;    // frozen solve time (seconds) so a restored solved game keeps its time
   let history = [];            // undo stack of {cur, notes} snapshots
 
   const rc = i => [Math.floor(i / N), i % N];
@@ -341,7 +343,7 @@
       cur = puzzle.slice();
       fixed = puzzle.map(v => v !== 0);
       notes = Array.from({ length: 81 }, () => new Set());
-      sel = -1; solved = false; armed = null; notesMode = false; history = []; clearPending();
+      sel = -1; solved = false; armed = null; notesMode = false; history = []; solvedElapsed = null; clearPending();
       startTimer();
       msgEl.textContent = "";
       buildPad();
@@ -485,9 +487,11 @@
     remainingEl.textContent = empty;
     updatePad();
     if (empty === 0 && bad.size === 0 && !solved) win();
+    save();
   }
   function win() {
     solved = true;
+    solvedElapsed = startTime ? Math.floor((Date.now() - startTime) / 1000) : 0;
     clearInterval(timerId);
     msgEl.textContent = "solved · " + timerEl.textContent + " — nice.";
     celebrate();
@@ -606,6 +610,62 @@
     else if (e.key.toLowerCase() === "n") toggleNotes();
   });
 
+  // ---------- persistence (survives a reload in the same browser) ----------
+  function save() {
+    if (!cur.length) return;
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        v: 1,
+        difficulty: diffEl.value,
+        puzzle, solution, cur, fixed,
+        notes: notes.map(s => [...s]),
+        history: history.map(h => ({ cur: h.cur, notes: h.notes.map(s => [...s]) })),
+        showMistakes, solved,
+        elapsed: solved ? (solvedElapsed || 0)
+                        : (startTime ? Math.floor((Date.now() - startTime) / 1000) : 0)
+      }));
+    } catch (e) { /* storage unavailable (e.g. private mode) — play on without persistence */ }
+  }
+  function load() {
+    let d;
+    try { d = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { return false; }
+    if (!d || d.v !== 1) return false;
+    if (!Array.isArray(d.cur) || d.cur.length !== 81) return false;
+    if (!Array.isArray(d.puzzle) || d.puzzle.length !== 81) return false;
+    try {
+      puzzle = d.puzzle.slice();
+      solution = (Array.isArray(d.solution) && d.solution.length === 81) ? d.solution.slice() : [];
+      cur = d.cur.slice();
+      fixed = (Array.isArray(d.fixed) && d.fixed.length === 81) ? d.fixed.slice() : puzzle.map(v => v !== 0);
+      notes = (Array.isArray(d.notes) && d.notes.length === 81)
+        ? d.notes.map(a => new Set(Array.isArray(a) ? a : []))
+        : Array.from({ length: 81 }, () => new Set());
+      history = Array.isArray(d.history)
+        ? d.history.filter(h => h && Array.isArray(h.cur) && h.cur.length === 81)
+                   .map(h => ({ cur: h.cur.slice(), notes: (Array.isArray(h.notes) ? h.notes : []).map(a => new Set(Array.isArray(a) ? a : [])) }))
+        : [];
+      showMistakes = d.showMistakes !== false;
+      solved = !!d.solved;
+      solvedElapsed = solved ? (d.elapsed | 0) : null;
+      if (typeof d.difficulty === "string") diffEl.value = d.difficulty;
+    } catch (e) { return false; }
+    sel = -1; armed = null; notesMode = false; pendingCell = -1;
+    checkBtn.textContent = "mistakes: " + (showMistakes ? "on" : "off");
+    const elapsed = d.elapsed | 0;
+    clearInterval(timerId);
+    if (solved) {
+      timerEl.textContent = Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0");
+    } else {
+      startTime = Date.now() - elapsed * 1000;
+      timerId = setInterval(tick, 1000);
+      tick();
+    }
+    msgEl.textContent = "";
+    buildPad();
+    render();
+    return true;
+  }
+
   // ---------- wiring ----------
   document.getElementById("new").addEventListener("click", newGame);
   checkBtn.addEventListener("click", () => {
@@ -615,7 +675,7 @@
   });
   diffEl.addEventListener("change", newGame);
 
-  newGame();
+  if (!load()) newGame();
 })();
 </script>
 </body>

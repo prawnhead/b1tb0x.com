@@ -115,7 +115,6 @@
       pointer-events: none;
     }
     .notes span { display: flex; align-items: center; justify-content: center; }
-    .notes span.match { background: var(--same); color: #fff; border-radius: 0.4vmin; }
 
     /* number pad */
     #pad {
@@ -489,9 +488,9 @@
           for (let v = 1; v <= 9; v++) {
             const s = document.createElement("span");
             s.textContent = notes[i].has(v) ? v : "";
-            if (hi && v === hi && notes[i].has(v)) s.classList.add("match");
             n.appendChild(s);
           }
+          if (hi && notes[i].has(hi)) d.classList.add("same");
           d.appendChild(n);
         }
       }
